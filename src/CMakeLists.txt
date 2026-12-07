@@ -177,6 +177,8 @@ set ( libfluidsynth_SOURCES
     synth/fluid_gen.h
     synth/fluid_mod.c
     synth/fluid_mod.h
+    synth/fluid_norm.c
+    synth/fluid_norm.h
     synth/fluid_synth.c
     synth/fluid_synth.h
     synth/fluid_synth_monopoly.c

@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid72147",
+  "B": "/home/dev/feedback/uid72147",
+  "sha": "c00a5dec4e6c73ced1c28b490c521511bfb31d86",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "FluidSynth",
+    "repo": "fluidsynth",
+    "sha": "c00a5dec4e6c73ced1c28b490c521511bfb31d86"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "fluidsynth",
+    "cloneUrl": "https://github.com/RobertaWilde/fluidsynth.git"
+  },
+  "at": "2026-12-07T17:21:30.616Z"
+}

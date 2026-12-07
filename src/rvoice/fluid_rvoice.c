@@ -517,6 +517,20 @@ DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_amp)
     buffers->bufs[bufnum].target_amp = value;
 }
 
+DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_norm)
+{
+    fluid_rvoice_buffers_t *buffers = obj;
+    fluid_real_t value = param[0].real;
+
+    if(!(value > 0.0f))
+    {
+        value = 1.0f;
+    }
+
+    buffers->norm_current = value;
+    buffers->norm_target = value;
+}
+
 DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_mapping)
 {
     fluid_rvoice_buffers_t *buffers = obj;
@@ -543,6 +557,8 @@ DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_reset)
     /* Force a proper buffer-amplitude-reinitialization by fluid_rvoice_buffers_check_bufnum() when the buffer mappings are set up for the
      * new voice, so its onset ramp cannot inherit a previous voice's gain. */
     voice->buffers.count = 0;
+    voice->buffers.norm_current = 1.0f;
+    voice->buffers.norm_target = 1.0f;
 
     /* legato initialization */
     voice->dsp.pitchoffset = 0.0;   /* portamento initialization */

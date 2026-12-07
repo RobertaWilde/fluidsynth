@@ -154,6 +154,42 @@ Developers:
             <desc>The gain is applied to the final or master output of the synthesizer, but before it will be processed by the limiter (if enabled). It is set to a low value by default to avoid the saturation of the output when many notes are played.</desc>
         </setting>
         <setting>
+            <name>normalize-loudness</name>
+            <type>int</type>
+            <def>0</def>
+            <min>0</min>
+            <max>1</max>
+            <realtime/>
+            <desc>Enables per-preset loudness normalization.  Every built-in SoundFont builds a preset/peak/gain/state table at load time; when this setting is enabled, the selected preset's peak and preset gain are used to derive a normalization multiplier.  Preset changes are smoothed with <code>synth.normalize-transition-ms</code>.  Disabled by default to preserve existing output levels.</desc>
+        </setting>
+        <setting>
+            <name>normalize-target-db</name>
+            <type>num</type>
+            <def>-1.0</def>
+            <min>-24.0</min>
+            <max>0.0</max>
+            <realtime/>
+            <desc>Target peak level in dBFS for normalized presets.</desc>
+        </setting>
+        <setting>
+            <name>normalize-max-boost-db</name>
+            <type>num</type>
+            <def>24.0</def>
+            <min>0.0</min>
+            <max>40.0</max>
+            <realtime/>
+            <desc>Maximum gain boost applied to quiet presets.  Presets requiring more boost are clamped and marked as gain-clamped in the normalization table.</desc>
+        </setting>
+        <setting>
+            <name>normalize-transition-ms</name>
+            <type>num</type>
+            <def>30.0</def>
+            <min>0.0</min>
+            <max>500.0</max>
+            <realtime/>
+            <desc>Duration of the smooth gain transition when a MIDI channel changes preset.  A value of 0 switches instantly.</desc>
+        </setting>
+        <setting>
             <name>ladspa.active</name>
             <type>bool</type>
             <def>0 (FALSE)</def>

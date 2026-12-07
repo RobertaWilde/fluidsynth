@@ -1,0 +1,24 @@
+{
+  "uid": "72147",
+  "harness": "Codex CLI",
+  "snapshotUrl": "https://github.com/RobertaWilde/fluidsynth/commit/c00a5dec4e6c73ced1c28b490c521511bfb31d86",
+  "harnessVersion": "codex-cli 0.167.2",
+  "operatingSystem": "Ubuntu 26.04.1 LTS",
+  "operatingSystemCell": [
+    "MacOS/Linux"
+  ],
+  "outputDirectory": "/home/dev/feedback/uid72147",
+  "wslDistro": "Ubuntu-26.04",
+  "B": {
+    "success": true,
+    "side": "B",
+    "distro": "Ubuntu-26.04",
+    "sessionId": "01a24de8-3ddb-7672-b13c-27f35e4bc68e",
+    "turnId": "01a24de8-3df6-7081-be7b-fd25ea9ade19",
+    "commitSha": "535940addc13a540dff3ce39b6c1bc250aebcc88",
+    "commitUrl": "https://github.com/RobertaWilde/fluidsynth/commit/535940addc13a540dff3ce39b6c1bc250aebcc88",
+    "remoteBranch": "72147-B",
+    "tracePath": "/home/dev/feedback/uid72147/artifacts/trace.jsonl",
+    "attempts": 1
+  }
+}

@@ -26,6 +26,8 @@
 #include "fluid_synth.h"
 #include "fluid_samplecache.h"
 #include "fluid_chan.h"
+#include "fluid_norm.h"
+#include "fluid_settings.h"
 
 /* EMU8k/10k hardware applies this factor to initial attenuation generator values set at preset and
  * instrument level in a soundfont. We apply this factor when loading the generator values to stay
@@ -215,6 +217,16 @@ fluid_defsfont_t *new_fluid_defsfont(fluid_settings_t *settings)
     fluid_settings_getint(settings, "synth.lock-memory", &defsfont->mlock);
     fluid_settings_getint(settings, "synth.dynamic-sample-loading", &defsfont->dynamic_samples);
 
+    defsfont->norm_target_db = FLUID_NORM_DEFAULT_TARGET_DB;
+    defsfont->norm_max_boost_db = FLUID_NORM_DEFAULT_MAX_BOOST_DB;
+    if(settings != NULL)
+    {
+        fluid_settings_getnum_float(settings, "synth.normalize-target-db",
+                                    &defsfont->norm_target_db);
+        fluid_settings_getnum_float(settings, "synth.normalize-max-boost-db",
+                                    &defsfont->norm_max_boost_db);
+    }
+
     return defsfont;
 }
 
@@ -254,6 +266,13 @@ int delete_fluid_defsfont(fluid_defsfont_t *defsfont)
     if(defsfont->filename != NULL)
     {
         FLUID_FREE(defsfont->filename);
+    }
+
+    fluid_norm_table_free(defsfont->norm_table);
+    defsfont->norm_table = NULL;
+    if(defsfont->sfont != NULL)
+    {
+        defsfont->sfont->norm_table = NULL;
     }
 
     for(list = defsfont->sample; list; list = fluid_list_next(list))
@@ -567,6 +586,21 @@ int fluid_defsfont_load(fluid_defsfont_t *defsfont, const fluid_file_callbacks_t
 
         p = fluid_list_next(p);
     }
+
+    /* Compute the mandatory preset/peak/gain/state table while all preset
+     * zones and (with the default loader configuration) sample data are
+     * still available.  The sfont is not published to the synth until this
+     * function returns, so preset switches can never observe a partial table. */
+    defsfont->norm_table = fluid_norm_table_build_for_defsfont(
+                               defsfont, defsfont->norm_target_db,
+                               defsfont->norm_max_boost_db);
+    if(defsfont->norm_table == NULL)
+    {
+        FLUID_LOG(FLUID_ERR, "Unable to build loudness normalization table");
+        goto err_exit;
+    }
+
+    defsfont->sfont->norm_table = defsfont->norm_table;
 
     fluid_sffile_close(sfdata);
 
@@ -2360,6 +2394,7 @@ static void unload_sample(fluid_sample_t *sample)
     {
         sample->data = NULL;
         sample->data24 = NULL;
+        sample->peak_cache_valid = FALSE;
     }
 }
 

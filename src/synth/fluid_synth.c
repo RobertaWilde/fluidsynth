@@ -104,6 +104,8 @@ fluid_synth_get_preset_by_sfont_name(fluid_synth_t *synth, const char *sfontname
 
 static void fluid_synth_update_presets(fluid_synth_t *synth);
 static void fluid_synth_update_gain_LOCAL(fluid_synth_t *synth);
+static void fluid_synth_update_channel_norm_LOCAL(fluid_synth_t *synth, int blockcount);
+static void fluid_synth_apply_norm_config_LOCAL(fluid_synth_t *synth);
 static int fluid_synth_update_polyphony_LOCAL(fluid_synth_t *synth, int new_polyphony);
 
 static fluid_voice_t *fluid_synth_free_voice_by_kill_LOCAL(fluid_synth_t *synth);
@@ -136,6 +138,10 @@ static int fluid_parse_portamento_time_str(const char* value);
 
 /* Callback handlers for realtime settings */
 static void fluid_synth_handle_gain(void *data, const char *name, double value);
+static void fluid_synth_handle_normalize_enabled(void *data, const char *name, int value);
+static void fluid_synth_handle_normalize_target(void *data, const char *name, double value);
+static void fluid_synth_handle_normalize_max_boost(void *data, const char *name, double value);
+static void fluid_synth_handle_normalize_transition(void *data, const char *name, double value);
 static void fluid_synth_handle_polyphony(void *data, const char *name, int value);
 static void fluid_synth_handle_device_id(void *data, const char *name, int value);
 static void fluid_synth_handle_overflow(void *data, const char *name, double value);
@@ -251,6 +257,16 @@ void fluid_synth_settings(fluid_settings_t *settings)
     fluid_settings_register_int(settings, "synth.polyphony", 256, 1, 65535, 0);
     fluid_settings_register_int(settings, "synth.midi-channels", 16, 16, 256, 0);
     fluid_settings_register_num(settings, "synth.gain", 0.2, 0.0, 10.0, 0);
+    fluid_settings_register_int(settings, "synth.normalize-loudness",
+                                FLUID_NORM_DEFAULT_ENABLED, 0, 1, FLUID_HINT_TOGGLED);
+    fluid_settings_register_num(settings, "synth.normalize-target-db",
+                                FLUID_NORM_DEFAULT_TARGET_DB, -24.0, 0.0, 0);
+    fluid_settings_register_num(settings, "synth.normalize-max-boost-db",
+                                FLUID_NORM_DEFAULT_MAX_BOOST_DB, 0.0, 40.0, 0);
+    fluid_settings_register_num(settings, "synth.normalize-transition-ms",
+                                FLUID_NORM_DEFAULT_TRANSITION_MS,
+                                FLUID_NORM_MIN_TRANSITION_MS,
+                                FLUID_NORM_MAX_TRANSITION_MS, 0);
     fluid_settings_register_int(settings, "synth.audio-channels", 1, 1, 128, 0);
     fluid_settings_register_int(settings, "synth.audio-groups", 1, 1, 128, 0);
     fluid_settings_register_int(settings, "synth.effects-channels", 2, 2, 2, 0);
@@ -799,6 +815,12 @@ new_fluid_synth(fluid_settings_t *settings)
     fluid_settings_getint(settings, "synth.effects-channels", &synth->effects_channels);
     fluid_settings_getint(settings, "synth.effects-groups", &synth->effects_groups);
     fluid_settings_getnum_float(settings, "synth.gain", &synth->gain);
+    fluid_settings_getint(settings, "synth.normalize-loudness", &synth->norm_enabled);
+    fluid_settings_getnum_float(settings, "synth.normalize-target-db", &synth->norm_target_db);
+    fluid_settings_getnum_float(settings, "synth.normalize-max-boost-db",
+                                &synth->norm_max_boost_db);
+    fluid_settings_getnum_float(settings, "synth.normalize-transition-ms",
+                                &synth->norm_transition_ms);
     fluid_settings_getint(settings, "synth.device-id", &synth->device_id);
     fluid_settings_getint(settings, "synth.cpu-cores", &synth->cores);
 
@@ -815,6 +837,14 @@ new_fluid_synth(fluid_settings_t *settings)
     /* register the callbacks */
     fluid_settings_callback_num(settings, "synth.gain",
                                 fluid_synth_handle_gain, synth);
+    fluid_settings_callback_int(settings, "synth.normalize-loudness",
+                                fluid_synth_handle_normalize_enabled, synth);
+    fluid_settings_callback_num(settings, "synth.normalize-target-db",
+                                fluid_synth_handle_normalize_target, synth);
+    fluid_settings_callback_num(settings, "synth.normalize-max-boost-db",
+                                fluid_synth_handle_normalize_max_boost, synth);
+    fluid_settings_callback_num(settings, "synth.normalize-transition-ms",
+                                fluid_synth_handle_normalize_transition, synth);
     fluid_settings_callback_int(settings, "synth.polyphony",
                                 fluid_synth_handle_polyphony, synth);
     fluid_settings_callback_int(settings, "synth.device-id",
@@ -1229,6 +1259,14 @@ delete_fluid_synth(fluid_synth_t *synth)
      * this synth has been deleted*/
 
     fluid_settings_callback_num(synth->settings, "synth.gain",
+                                NULL, NULL);
+    fluid_settings_callback_int(synth->settings, "synth.normalize-loudness",
+                                NULL, NULL);
+    fluid_settings_callback_num(synth->settings, "synth.normalize-target-db",
+                                NULL, NULL);
+    fluid_settings_callback_num(synth->settings, "synth.normalize-max-boost-db",
+                                NULL, NULL);
+    fluid_settings_callback_num(synth->settings, "synth.normalize-transition-ms",
                                 NULL, NULL);
     fluid_settings_callback_int(synth->settings, "synth.polyphony",
                                 NULL, NULL);
@@ -3897,6 +3935,30 @@ fluid_synth_handle_gain(void *data, const char *name, double value)
     fluid_synth_set_gain(synth, (float) value);
 }
 
+static void
+fluid_synth_handle_normalize_enabled(void *data, const char *name, int value)
+{
+    fluid_synth_set_normalization((fluid_synth_t *)data, value);
+}
+
+static void
+fluid_synth_handle_normalize_target(void *data, const char *name, double value)
+{
+    fluid_synth_set_normalization_target_db((fluid_synth_t *)data, value);
+}
+
+static void
+fluid_synth_handle_normalize_max_boost(void *data, const char *name, double value)
+{
+    fluid_synth_set_normalization_max_boost_db((fluid_synth_t *)data, value);
+}
+
+static void
+fluid_synth_handle_normalize_transition(void *data, const char *name, double value)
+{
+    fluid_synth_set_normalization_transition_ms((fluid_synth_t *)data, value);
+}
+
 /**
  * Set synth output gain value.
  * @param synth FluidSynth instance
@@ -3949,6 +4011,240 @@ fluid_synth_get_gain(fluid_synth_t *synth)
     fluid_synth_api_enter(synth);
 
     result = synth->gain;
+    FLUID_API_RETURN(result);
+}
+
+/*
+ * Advance the per-channel normalization switch ramps for one render batch and
+ * publish the resulting gain to every sounding voice of that channel.
+ *
+ * The API thread only publishes a requested target atomically.  The synthesis
+ * thread owns the ramp and writes the mix-stage target directly, which avoids
+ * producing rvoice events from the render thread.
+ */
+static void
+fluid_synth_update_channel_norm_LOCAL(fluid_synth_t *synth, int blockcount)
+{
+    int chan_idx, voice_idx;
+
+    if(blockcount <= 0)
+    {
+        return;
+    }
+
+    for(chan_idx = 0; chan_idx < synth->midi_channels; chan_idx++)
+    {
+        fluid_channel_t *channel = synth->channel[chan_idx];
+        fluid_norm_smoother_t *smoother;
+        float requested;
+        float current_gain;
+        int updated = 0;
+
+        if(channel == NULL)
+        {
+            continue;
+        }
+
+        smoother = &channel->norm_smooth;
+        requested = fluid_atomic_float_get(&channel->norm_requested_gain);
+
+        if(requested != smoother->target)
+        {
+            fluid_norm_smoother_set_target(smoother, requested,
+                                           synth->sample_rate,
+                                           synth->norm_transition_ms);
+            updated = 1;
+        }
+
+        if(smoother->active)
+        {
+            current_gain = fluid_norm_smoother_advance(smoother, blockcount);
+            updated = 1;
+        }
+        else
+        {
+            current_gain = smoother->current;
+        }
+
+        fluid_atomic_float_set(&channel->norm_effective_gain, current_gain);
+
+        /* Settled gain is already present in every active rvoice, and new
+         * voices inherit norm_effective_gain.  Avoid scanning the voice pool
+         * on every block while nothing is transitioning. */
+        if(!updated)
+        {
+            continue;
+        }
+
+        for(voice_idx = 0; voice_idx < synth->polyphony; voice_idx++)
+        {
+            fluid_voice_t *voice = synth->voice[voice_idx];
+
+            if(voice == NULL || voice->chan != (unsigned char)chan_idx)
+            {
+                continue;
+            }
+
+            if(voice->status == FLUID_VOICE_ON
+               || voice->status == FLUID_VOICE_SUSTAINED
+               || voice->status == FLUID_VOICE_HELD_BY_SOSTENUTO)
+            {
+                voice->rvoice->buffers.norm_target = (fluid_real_t)current_gain;
+            }
+        }
+    }
+}
+
+static void
+fluid_synth_apply_norm_config_LOCAL(fluid_synth_t *synth)
+{
+    fluid_list_t *list;
+    int chan;
+
+    for(list = synth->sfont; list != NULL; list = fluid_list_next(list))
+    {
+        fluid_sfont_t *sfont = (fluid_sfont_t *)fluid_list_get(list);
+
+        if(sfont != NULL && sfont->norm_table != NULL)
+        {
+            fluid_norm_table_recompute(sfont->norm_table,
+                                       synth->norm_target_db,
+                                       synth->norm_max_boost_db);
+        }
+    }
+
+    for(chan = 0; chan < synth->midi_channels; chan++)
+    {
+        if(synth->channel[chan] != NULL)
+        {
+            fluid_channel_norm_retarget(synth->channel[chan]);
+        }
+    }
+}
+
+int
+fluid_synth_set_normalization(fluid_synth_t *synth, int enabled)
+{
+    fluid_return_val_if_fail(synth != NULL, FLUID_FAILED);
+    fluid_synth_api_enter(synth);
+
+    synth->norm_enabled = enabled ? 1 : 0;
+    fluid_synth_apply_norm_config_LOCAL(synth);
+
+    fluid_synth_api_exit(synth);
+    return FLUID_OK;
+}
+
+int
+fluid_synth_get_normalization(fluid_synth_t *synth)
+{
+    int result;
+
+    fluid_return_val_if_fail(synth != NULL, 0);
+    fluid_synth_api_enter(synth);
+
+    result = synth->norm_enabled;
+    FLUID_API_RETURN(result);
+}
+
+int
+fluid_synth_set_normalization_target_db(fluid_synth_t *synth, double target_db)
+{
+    double clipped;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_FAILED);
+    if(!isfinite(target_db))
+    {
+        return FLUID_FAILED;
+    }
+
+    fluid_synth_api_enter(synth);
+
+    clipped = target_db;
+    fluid_clip(clipped, -24.0, 0.0);
+    synth->norm_target_db = (float)clipped;
+    fluid_synth_apply_norm_config_LOCAL(synth);
+
+    fluid_synth_api_exit(synth);
+    return FLUID_OK;
+}
+
+double
+fluid_synth_get_normalization_target_db(fluid_synth_t *synth)
+{
+    double result;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_NORM_DEFAULT_TARGET_DB);
+    fluid_synth_api_enter(synth);
+
+    result = synth->norm_target_db;
+    FLUID_API_RETURN(result);
+}
+
+int
+fluid_synth_set_normalization_max_boost_db(fluid_synth_t *synth, double max_boost_db)
+{
+    double clipped;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_FAILED);
+    if(!isfinite(max_boost_db))
+    {
+        return FLUID_FAILED;
+    }
+
+    fluid_synth_api_enter(synth);
+
+    clipped = max_boost_db;
+    fluid_clip(clipped, 0.0, 40.0);
+    synth->norm_max_boost_db = (float)clipped;
+    fluid_synth_apply_norm_config_LOCAL(synth);
+
+    fluid_synth_api_exit(synth);
+    return FLUID_OK;
+}
+
+double
+fluid_synth_get_normalization_max_boost_db(fluid_synth_t *synth)
+{
+    double result;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_NORM_DEFAULT_MAX_BOOST_DB);
+    fluid_synth_api_enter(synth);
+
+    result = synth->norm_max_boost_db;
+    FLUID_API_RETURN(result);
+}
+
+int
+fluid_synth_set_normalization_transition_ms(fluid_synth_t *synth, double transition_ms)
+{
+    double clipped;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_FAILED);
+    if(!isfinite(transition_ms))
+    {
+        return FLUID_FAILED;
+    }
+
+    fluid_synth_api_enter(synth);
+
+    clipped = transition_ms;
+    fluid_clip(clipped, FLUID_NORM_MIN_TRANSITION_MS, FLUID_NORM_MAX_TRANSITION_MS);
+    synth->norm_transition_ms = (float)clipped;
+
+    fluid_synth_api_exit(synth);
+    return FLUID_OK;
+}
+
+double
+fluid_synth_get_normalization_transition_ms(fluid_synth_t *synth)
+{
+    double result;
+
+    fluid_return_val_if_fail(synth != NULL, FLUID_NORM_DEFAULT_TRANSITION_MS);
+    fluid_synth_api_enter(synth);
+
+    result = synth->norm_transition_ms;
     FLUID_API_RETURN(result);
 }
 
@@ -5182,6 +5478,11 @@ fluid_synth_render_blocks(fluid_synth_t *synth, int blockcount)
     {
         blockcount = maxblocks;
     }
+
+    /* Advance switch ramps before rendering this batch.  The mixer applies
+     * the start/end values as a per-sample ramp, so a multi-block batch does
+     * not collapse the transition into a single gain step. */
+    fluid_synth_update_channel_norm_LOCAL(synth, blockcount);
 
     for(i = 0; i < blockcount; i++)
     {

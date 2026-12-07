@@ -671,6 +671,7 @@ fluid_sample_set_sound_data(fluid_sample_t *sample,
 
     sample->data = NULL;
     sample->data24 = NULL;
+    sample->peak_cache_valid = FALSE;
 
     if(copy_data)
     {

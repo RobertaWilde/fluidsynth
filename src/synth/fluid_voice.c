@@ -357,6 +357,22 @@ fluid_voice_init(fluid_voice_t *voice, fluid_sample_t *sample,
 
     UPDATE_RVOICE_R1(fluid_rvoice_set_synth_gain, voice->synth_gain);
 
+    /* New voices inherit the channel's current normalization gain.  This is
+     * queued as a regular rvoice event, so the render thread remains the
+     * owner of the rvoice state. */
+    {
+        fluid_real_t channel_norm =
+            (fluid_real_t)fluid_atomic_float_get(&channel->norm_effective_gain);
+
+        if(!(channel_norm > 0.0f))
+        {
+            channel_norm = 1.0f;
+        }
+
+        UPDATE_RVOICE_GENERIC_R1(fluid_rvoice_buffers_set_norm,
+                                 &voice->rvoice->buffers, channel_norm);
+    }
+
     /* Set up buffer mapping, should be done more flexible in the future. */
     i = 2 * channel->synth->audio_groups;
     i += (voice->chan % channel->synth->effects_groups) * channel->synth->effects_channels;

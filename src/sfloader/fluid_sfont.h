@@ -22,6 +22,7 @@
 #define _PRIV_FLUID_SFONT_H
 
 #include "fluidsynth.h"
+#include "fluid_norm.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -103,6 +104,10 @@ struct _fluid_sfont_t
     int bankofs;          /**< Bank offset */
 
     fluid_mod_t *default_mod_list; /* If not NULL, a list of default modulators for that soundfont (e.g. read from DMOD, or DLS compatibility default mods) */
+
+    /** Per-SoundFont preset/peak/gain/state table built at load time.
+     *  Non-owning shortcut to fluid_defsfont_t::norm_table. */
+    fluid_norm_table_t *norm_table;
 
     fluid_sfont_free_t free;
 
@@ -186,6 +191,17 @@ struct _fluid_sample_t
     unsigned int refcount;             /**< Count of voices using this sample */
     int preset_count;                  /**< Count of selected presets using this sample (used for dynamic sample loading) */
     fluid_mod_t *default_modulators;   /**< Default soundfont modulators for this sample to allocate the voice for it. NULL will use the synth's defaults. */
+
+    /* Cached result of a full sample peak scan.  Many presets commonly share
+     * samples, so the load-time normalization table must not rescan them. */
+    int peak_cache_valid;
+    const short *peak_cache_data;
+    const char *peak_cache_data24;
+    unsigned int peak_cache_start;
+    unsigned int peak_cache_end;
+    int32_t peak_cache_raw;
+    unsigned int peak_cache_frames;
+    float peak_cache_value;
 
     /**
      * Implement this function to receive notification when sample is no longer used.

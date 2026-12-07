@@ -253,6 +253,57 @@ FLUIDSYNTH_API int fluid_synth_count_effects_groups(fluid_synth_t *synth);
 FLUID_DEPRECATED FLUIDSYNTH_API void fluid_synth_set_sample_rate(fluid_synth_t *synth, float sample_rate);
 FLUIDSYNTH_API void fluid_synth_set_gain(fluid_synth_t *synth, float gain);
 FLUIDSYNTH_API float fluid_synth_get_gain(fluid_synth_t *synth);
+
+/**
+ * Enable or disable per-SoundFont loudness normalization.
+ *
+ * The feature is disabled by default.  It can be enabled before creating the
+ * synth with the "synth.normalize-loudness" setting, or at runtime with this
+ * function.  Every loaded built-in SoundFont keeps a preset/peak/gain/state
+ * table regardless of the enabled state; when enabled, the selected preset's
+ * gain is applied to its channel and changes are ramped smoothly.
+ *
+ * @param synth The synthesizer instance
+ * @param enabled Non-zero to enable normalization, zero to ramp back to unity
+ * @return #FLUID_OK on success, #FLUID_FAILED otherwise
+ */
+FLUIDSYNTH_API int fluid_synth_set_normalization(fluid_synth_t *synth, int enabled);
+
+/**
+ * Query whether per-SoundFont loudness normalization is enabled.
+ * @return Non-zero if enabled, zero if disabled or on error
+ */
+FLUIDSYNTH_API int fluid_synth_get_normalization(fluid_synth_t *synth);
+
+/**
+ * Set the target peak level in dBFS used for normalization (-24 to 0).
+ * Tables are recomputed and channels are retargeted with the smooth ramp.
+ * @return #FLUID_OK on success, #FLUID_FAILED otherwise
+ */
+FLUIDSYNTH_API int fluid_synth_set_normalization_target_db(fluid_synth_t *synth, double target_db);
+
+/** Get the normalization target peak in dBFS. */
+FLUIDSYNTH_API double fluid_synth_get_normalization_target_db(fluid_synth_t *synth);
+
+/**
+ * Set the maximum allowed normalization gain boost in dB (0 to 40).
+ * @return #FLUID_OK on success, #FLUID_FAILED otherwise
+ */
+FLUIDSYNTH_API int fluid_synth_set_normalization_max_boost_db(fluid_synth_t *synth, double max_boost_db);
+
+/** Get the maximum normalization gain boost in dB. */
+FLUIDSYNTH_API double fluid_synth_get_normalization_max_boost_db(fluid_synth_t *synth);
+
+/**
+ * Set the preset-switch gain transition duration in milliseconds (0 to 500).
+ * A value of 0 switches instantly.
+ * @return #FLUID_OK on success, #FLUID_FAILED otherwise
+ */
+FLUIDSYNTH_API int fluid_synth_set_normalization_transition_ms(fluid_synth_t *synth, double transition_ms);
+
+/** Get the preset-switch smoothing duration in milliseconds. */
+FLUIDSYNTH_API double fluid_synth_get_normalization_transition_ms(fluid_synth_t *synth);
+
 FLUIDSYNTH_API int fluid_synth_set_polyphony(fluid_synth_t *synth, int polyphony);
 FLUIDSYNTH_API int fluid_synth_get_polyphony(fluid_synth_t *synth);
 FLUIDSYNTH_API int fluid_synth_get_active_voice_count(fluid_synth_t *synth);

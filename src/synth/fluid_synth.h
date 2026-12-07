@@ -36,6 +36,7 @@
 #include "fluid_limiter.h"
 #include "fluid_midi_router.h"
 #include "fluid_rvoice_event.h"
+#include "fluid_norm.h"
 
 /***************************************************************
  *
@@ -151,6 +152,11 @@ struct _fluid_synth_t
     fluid_list_t *fonts_to_be_unloaded; /**< list of timers that try to unload a soundfont */
 
     float gain;                        /**< master gain */
+    int norm_enabled;                  /**< Enable per-preset loudness normalization */
+    float norm_target_db;              /**< Target peak in dBFS */
+    float norm_max_boost_db;           /**< Maximum normalization boost in dB */
+    float norm_transition_ms;          /**< Preset-switch ramp duration */
+
     fluid_channel_t **channel;         /**< the channels */
     int nvoice;                        /**< the length of the synthesis process array (max polyphony allowed) */
     fluid_voice_t **voice;             /**< the synthesis voices */

@@ -459,6 +459,19 @@ fluid_rvoice_buffers_mix(fluid_rvoice_buffers_t *buffers,
     dsp_buf += start_block * FLUID_BUFSIZE;
     FLUID_ASSERT((uintptr_t)dsp_buf % FLUID_DEFAULT_ALIGNMENT == 0);
 
+    /* The normalization ramp spans the whole render batch, not just its first
+     * block.  Otherwise multi-block render calls would collapse a 30 ms preset
+     * transition into a one-block step.  Unit tests may leave these fields
+     * zero-initialized; treat non-positive values as unity. */
+    fluid_real_t norm_start = buffers->norm_current;
+    fluid_real_t norm_target = buffers->norm_target;
+    if(!(norm_start > 0.0f) || !(norm_target > 0.0f))
+    {
+        norm_start = norm_target = 1.0f;
+    }
+    const fluid_real_t norm_incr =
+        (norm_target - norm_start) / (fluid_real_t)sample_count;
+
     /* mixdown for each buffer */
     for(i = 0; i < bufcount; i++)
     {
@@ -491,7 +504,8 @@ fluid_rvoice_buffers_mix(fluid_rvoice_buffers_t *buffers,
             // scalar loop variant, the voice will have finished afterwards
             for(dsp_i = 0; dsp_i < sample_count; dsp_i++)
             {
-                buf[dsp_i] += current_amp * dsp_buf[dsp_i];
+                fluid_real_t norm_amp = norm_start + norm_incr * (fluid_real_t)dsp_i;
+                buf[dsp_i] += current_amp * norm_amp * dsp_buf[dsp_i];
                 current_amp += amp_incr;
             }
         }
@@ -502,7 +516,9 @@ fluid_rvoice_buffers_mix(fluid_rvoice_buffers_t *buffers,
             for(dsp_i = 0; dsp_i < FLUID_BUFSIZE; dsp_i++)
             {
                 // We cannot simply increment current_amp by amp_incr during every iteration, as this would create a dependency and prevent vectorization.
-                buf[dsp_i] += (current_amp + amp_incr * dsp_i) * dsp_buf[dsp_i];
+                fluid_real_t amp = (current_amp + amp_incr * (fluid_real_t)dsp_i)
+                                   * (norm_start + norm_incr * (fluid_real_t)dsp_i);
+                buf[dsp_i] += amp * dsp_buf[dsp_i];
             }
             
             // we have reached the target_amp
@@ -512,13 +528,17 @@ fluid_rvoice_buffers_mix(fluid_rvoice_buffers_t *buffers,
                 #pragma omp simd aligned(dsp_buf,buf:FLUID_DEFAULT_ALIGNMENT)
                 for(dsp_i = FLUID_BUFSIZE; dsp_i < sample_count; dsp_i++)
                 {
-                    buf[dsp_i] += target_amp * dsp_buf[dsp_i];
+                    buf[dsp_i] += target_amp
+                                  * (norm_start + norm_incr * (fluid_real_t)dsp_i)
+                                  * dsp_buf[dsp_i];
                 }
             }
         }
         
         buffers->bufs[i].current_amp = target_amp;
     }
+
+    buffers->norm_current = norm_target;
 }
 
 /**

@@ -24,6 +24,7 @@
 #include "fluid_midi.h"
 #include "fluid_tuning.h"
 #include "fluid_gen.h"
+#include "fluid_norm.h"
 
 /* The mononophonic list is part of the legato detector for monophonic mode */
 /* see fluid_synth_monopoly.c about a description of the legato detector device */
@@ -142,6 +143,13 @@ struct _fluid_channel_t
         enum fluid_gen_flags flags;
         fluid_real_t val;
     } override_gen_default[GEN_LAST];
+
+    /* Loudness normalization.  The API thread publishes norm_requested_gain;
+     * the synthesis thread advances norm_smooth and publishes the effective
+     * value for newly allocated voices. */
+    fluid_atomic_float_t norm_requested_gain;
+    fluid_atomic_float_t norm_effective_gain;
+    fluid_norm_smoother_t norm_smooth;
 };
 
 fluid_channel_t *new_fluid_channel(fluid_synth_t *synth, int num);
@@ -289,6 +297,8 @@ void fluid_channel_cc_breath_note_on_off(fluid_channel_t *chan, int value);
 
 int fluid_channel_get_override_gen_default(fluid_channel_t *chan, int gen, fluid_real_t *val);
 void fluid_channel_set_override_gen_default(fluid_channel_t *chan, int gen, fluid_real_t val);
+
+void fluid_channel_norm_retarget(fluid_channel_t *chan);
 
 /* Portamento time calculation with mode support */
 unsigned int fluid_channel_portamentotime_with_mode(fluid_channel_t *chan, enum fluid_portamento_time_mode time_mode, int lsb_seen, int, int);

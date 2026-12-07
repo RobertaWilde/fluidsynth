@@ -159,6 +159,11 @@ struct _fluid_rvoice_buffers_t
         /* Mapping to mixdown buffer index */
         int mapping;
     } bufs[FLUID_RVOICE_MAX_BUFS];
+
+    /* Loudness-normalization multiplier with a per-render-batch linear ramp.
+     * Both values default to unity, so the normal path is unchanged. */
+    fluid_real_t norm_current;
+    fluid_real_t norm_target;
 };
 
 /*
@@ -184,6 +189,7 @@ int fluid_rvoice_write(fluid_rvoice_t *voice, fluid_real_t *dsp_buf);
 
 DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_amp);
 DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_mapping);
+DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_buffers_set_norm);
 
 DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_noteoff);
 DECLARE_FLUID_RVOICE_FUNCTION(fluid_rvoice_voiceoff);

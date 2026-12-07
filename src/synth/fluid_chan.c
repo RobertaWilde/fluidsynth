@@ -21,6 +21,7 @@
 #include "fluid_mod.h"
 #include "fluid_synth.h"
 #include "fluid_sfont.h"
+#include "fluid_defsfont.h"
 
 /* Field shift amounts for sfont_bank_prog bit field integer */
 #define PROG_SHIFTVAL   0
@@ -55,6 +56,10 @@ new_fluid_channel(fluid_synth_t *synth, int num)
     chan->channum = num;
     chan->preset = NULL;
     chan->tuning = NULL;
+
+    fluid_atomic_float_set(&chan->norm_requested_gain, 1.0f);
+    fluid_atomic_float_set(&chan->norm_effective_gain, 1.0f);
+    fluid_norm_smoother_init(&chan->norm_smooth, 1.0f);
 
     fluid_channel_init(chan);
     fluid_channel_init_ctrl(chan, 0);
@@ -277,7 +282,55 @@ fluid_channel_set_preset(fluid_channel_t *chan, fluid_preset_t *preset)
 
     fluid_preset_notify(preset, FLUID_PRESET_SELECTED, chan->channum);
 
+    /* Notify may have loaded dynamic samples, so resolve the row afterwards. */
+    fluid_channel_norm_retarget(chan);
+
     return FLUID_OK;
+}
+
+void
+fluid_channel_norm_retarget(fluid_channel_t *chan)
+{
+    float gain = 1.0f;
+
+    if(chan == NULL)
+    {
+        return;
+    }
+
+    if(chan->synth != NULL && chan->synth->norm_enabled && chan->preset != NULL)
+    {
+        fluid_sfont_t *sfont = chan->preset->sfont;
+        fluid_norm_table_t *table = sfont != NULL ? sfont->norm_table : NULL;
+
+        if(table != NULL)
+        {
+            void *defpreset = fluid_preset_get_data(chan->preset);
+            fluid_norm_entry_t *entry = fluid_norm_table_find_preset(table, defpreset);
+
+            if(entry != NULL)
+            {
+                /* Dynamic sample loading: the load-time row was PENDING.  The
+                 * SELECTED notification above has loaded the PCM by now. */
+                if(entry->state == FLUID_NORM_STATE_PENDING && sfont->data != NULL)
+                {
+                    fluid_defsfont_t *defsfont =
+                        (fluid_defsfont_t *)fluid_sfont_get_data(sfont);
+
+                    if(defsfont != NULL)
+                    {
+                        fluid_norm_entry_compute(entry, defsfont,
+                                                 chan->synth->norm_target_db,
+                                                 chan->synth->norm_max_boost_db);
+                    }
+                }
+
+                gain = entry->gain;
+            }
+        }
+    }
+
+    fluid_atomic_float_set(&chan->norm_requested_gain, gain);
 }
 
 /* Set SoundFont ID, MIDI bank and/or program.  Use -1 to use current value. */

@@ -124,6 +124,11 @@ struct _fluid_defsfont_t
     int dynamic_samples;            /* Enables dynamic sample loading if set */
 
     fluid_list_t *preset_iter_cur;       /* the current preset in the iteration */
+
+    /** Preset/peak/gain/state table, built once all presets are imported. */
+    fluid_norm_table_t *norm_table;
+    float norm_target_db;
+    float norm_max_boost_db;
 };
 
 
